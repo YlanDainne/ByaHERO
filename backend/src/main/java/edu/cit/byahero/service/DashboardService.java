@@ -1,0 +1,152 @@
+package edu.cit.byahero.service;
+
+import edu.cit.byahero.dto.DriverProfileDto;
+import edu.cit.byahero.dto.DriverProfileUpdateRequest;
+import edu.cit.byahero.dto.DriverVerificationRequest;
+import edu.cit.byahero.dto.UserResponse;
+import edu.cit.byahero.entity.DriverProfile;
+import edu.cit.byahero.entity.User;
+import edu.cit.byahero.entity.UserRole;
+import edu.cit.byahero.entity.VerificationStatus;
+import edu.cit.byahero.repository.DriverProfileRepository;
+import edu.cit.byahero.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class DashboardService {
+
+    private final UserRepository userRepository;
+    private final DriverProfileRepository driverProfileRepository;
+
+    public DashboardService(UserRepository userRepository, DriverProfileRepository driverProfileRepository) {
+        this.userRepository = userRepository;
+        this.driverProfileRepository = driverProfileRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getPassengerDashboard(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found."));
+
+        long verifiedDrivers = driverProfileRepository.countByVerificationStatus(VerificationStatus.VERIFIED);
+        long totalCommuters = userRepository.countByRole(UserRole.PASSENGER);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("user", UserResponse.fromEntity(user, null));
+        payload.put("stats", Map.of(
+                "verifiedDriversAvailable", verifiedDrivers,
+                "activeCampusCommuters", totalCommuters,
+                "activeBookings", 0,
+                "completedTrips", 0
+        ));
+        return payload;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getDriverDashboard(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found."));
+        DriverProfile profile = driverProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Driver profile not found."));
+
+        boolean canPublishRides = profile.getVerificationStatus() == VerificationStatus.VERIFIED;
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("user", UserResponse.fromEntity(user, DriverProfileDto.fromEntity(profile)));
+        payload.put("canPublishRides", canPublishRides);
+        payload.put("stats", Map.of(
+                "verificationStatus", profile.getVerificationStatus().name(),
+                "publishedRides", 0,
+                "pendingBookingRequests", 0
+        ));
+        return payload;
+    }
+
+    @Transactional
+    public DriverProfileDto updateDriverProfile(UUID userId, DriverProfileUpdateRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found."));
+        DriverProfile profile = driverProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Driver profile not found."));
+
+        profile.setLicenseNumber(request.getLicenseNumber().trim());
+        profile.setOrCrNumber(request.getOrCrNumber().trim());
+        profile.setPlateNumber(request.getPlateNumber().trim().toUpperCase());
+        profile.setVehicleMake(request.getVehicleMake().trim());
+        profile.setVehicleModel(request.getVehicleModel().trim());
+        profile.setVehicleColor(request.getVehicleColor().trim());
+        profile.setVerificationStatus(VerificationStatus.PENDING);
+        profile.setRejectionReason(null);
+        profile.setReviewedAt(null);
+
+        user.setVerified(false);
+        userRepository.save(user);
+        return DriverProfileDto.fromEntity(driverProfileRepository.save(profile));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAdminDashboard(UUID adminId) {
+        User admin = userRepository.findById(adminId)
+                .orElseThrow(() -> new IllegalArgumentException("Admin user not found."));
+
+        List<DriverProfileDto> driverProfiles = driverProfileRepository.findAllByOrderBySubmittedAtDesc()
+                .stream()
+                .map(DriverProfileDto::fromEntity)
+                .toList();
+
+        List<UserResponse> users = userRepository.findAllByOrderByCreatedAtDesc()
+                .stream()
+                .map(u -> UserResponse.fromEntity(u, null))
+                .toList();
+
+        Map<String, Long> stats = new LinkedHashMap<>();
+        stats.put("totalUsers", userRepository.count());
+        stats.put("passengerCount", userRepository.countByRole(UserRole.PASSENGER));
+        stats.put("driverCount", userRepository.countByRole(UserRole.DRIVER));
+        stats.put("adminCount", userRepository.countByRole(UserRole.ADMIN));
+        stats.put("pendingDriverVerifications", driverProfileRepository.countByVerificationStatus(VerificationStatus.PENDING));
+        stats.put("verifiedDrivers", driverProfileRepository.countByVerificationStatus(VerificationStatus.VERIFIED));
+        stats.put("rejectedDrivers", driverProfileRepository.countByVerificationStatus(VerificationStatus.REJECTED));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("user", UserResponse.fromEntity(admin, null));
+        payload.put("stats", stats);
+        payload.put("driverProfiles", driverProfiles);
+        payload.put("users", users);
+        return payload;
+    }
+
+    @Transactional
+    public DriverProfileDto reviewDriverVerification(UUID driverProfileId, DriverVerificationRequest request) {
+        DriverProfile profile = driverProfileRepository.findById(driverProfileId)
+                .orElseThrow(() -> new IllegalArgumentException("Driver profile not found."));
+
+        VerificationStatus targetStatus = request.getStatus();
+        if (targetStatus == VerificationStatus.PENDING) {
+            throw new IllegalArgumentException("Review decision must be VERIFIED or REJECTED.");
+        }
+
+        profile.setVerificationStatus(targetStatus);
+        profile.setReviewedAt(Instant.now());
+        if (targetStatus == VerificationStatus.REJECTED) {
+            String reason = request.getRejectionReason();
+            profile.setRejectionReason(reason != null && !reason.isBlank()
+                    ? reason.trim()
+                    : "Submitted driver credentials did not pass verification.");
+            profile.getUser().setVerified(false);
+        } else {
+            profile.setRejectionReason(null);
+            profile.getUser().setVerified(true);
+        }
+
+        userRepository.save(profile.getUser());
+        return DriverProfileDto.fromEntity(driverProfileRepository.save(profile));
+    }
+}
