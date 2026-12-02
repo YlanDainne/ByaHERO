@@ -15,8 +15,8 @@ import { dashboardApi } from '../api/client';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Commuter Overview', icon: LayoutDashboard },
-  { id: 'discover', label: 'Find Campus Rides', icon: Compass, badge: 'Inc. 3' },
-  { id: 'bookings', label: 'My Seat Bookings', icon: BookmarkCheck, badge: 'Inc. 3' },
+  { id: 'discover', label: 'Find Campus Rides', icon: Compass, badge: 'Soon' },
+  { id: 'bookings', label: 'My Seat Bookings', icon: BookmarkCheck, badge: 'Soon' },
   { id: 'profile', label: 'Profile & Security', icon: User },
 ];
 
@@ -124,7 +124,7 @@ export default function PassengerDashboard() {
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                  SMS waypoint arrival alerts & 4-digit boarding codes (upcoming increments).
+                  SMS waypoint arrival alerts & 4-digit boarding codes (coming soon).
                 </li>
               </ul>
             </div>
@@ -154,10 +154,10 @@ export default function PassengerDashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <Compass className="mx-auto h-10 w-10 text-cit-maroon" />
           <h3 className="mt-3 text-lg font-bold text-slate-900">
-            {activeTab === 'discover' ? 'Interactive Route Discovery (SRS Feature 3)' : 'Seat Reservation Engine (SRS Feature 4)'}
+            {activeTab === 'discover' ? 'Interactive Route Discovery' : 'Seat Reservation Engine'}
           </h3>
           <p className="mt-1 max-w-md mx-auto text-sm text-slate-600">
-            This module is scheduled for the next development increment after User Accounts, Authentication, and Role-Based Access Control.
+            This feature is coming soon. Once launched, you will be able to browse active campus carpools and reserve seats here.
           </p>
         </div>
       )}

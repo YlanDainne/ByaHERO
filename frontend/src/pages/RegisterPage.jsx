@@ -307,12 +307,12 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Driver Verification Fields (SRS FR-1.2) */}
+            {/* Driver Verification Fields */}
             {isDriver && (
               <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5 space-y-4">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    Driver & Vehicle Verification Details (SRS FR-1.2)
+                    Driver & Vehicle Verification Details
                   </h3>
                   <p className="text-xs text-slate-600 mt-0.5">
                     License and OR/CR credentials are encrypted at rest and audited by Campus Safety Administrators before you can publish rides.

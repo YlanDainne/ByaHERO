@@ -18,7 +18,7 @@ import { dashboardApi } from '../api/client';
 const NAV_ITEMS = [
   { id: 'overview', label: 'Driver Overview', icon: LayoutDashboard },
   { id: 'vehicle', label: 'Vehicle & Verification', icon: FileCheck2 },
-  { id: 'routes', label: 'Publish & Manage Rides', icon: CalendarPlus, badge: 'Inc. 3' },
+  { id: 'routes', label: 'Publish & Manage Rides', icon: CalendarPlus, badge: 'Soon' },
   { id: 'profile', label: 'Profile & Security', icon: User },
 ];
 
@@ -115,7 +115,7 @@ export default function DriverDashboard() {
 
       {!loading && data && activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* Verification Status Banner (SRS FR-1.3) */}
+          {/* Verification Status Banner */}
           <VerificationBanner status={status} rejectionReason={profile?.rejectionReason} />
 
           {/* Summary Cards */}
@@ -127,7 +127,7 @@ export default function DriverDashboard() {
               <p className="mt-2 text-2xl font-extrabold text-slate-900">{status}</p>
               <p className="mt-1 text-xs text-slate-600">
                 {canPublish
-                  ? 'Cleared to publish rides (FR-1.3)'
+                  ? 'Cleared to publish rides'
                   : 'Ride posting locked until Admin approval'}
               </p>
             </div>
@@ -152,7 +152,7 @@ export default function DriverDashboard() {
                 {data.stats.publishedRides}
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                {canPublish ? 'Ready for Increment 2 scheduling' : 'Awaiting verification'}
+                {canPublish ? 'Ready for route scheduling' : 'Awaiting verification'}
               </p>
             </div>
           </div>
@@ -163,8 +163,8 @@ export default function DriverDashboard() {
               <h3 className="text-base font-bold text-slate-900">Route Creation & Waypoint Scheduler</h3>
               <p className="text-sm text-slate-600 mt-1">
                 {canPublish
-                  ? 'Your driver profile is verified! Route publishing unlocks in Increment 2.'
-                  : 'Per SRS FR-1.3, you cannot post rides until a Campus Safety Administrator marks your status as VERIFIED.'}
+                  ? 'Your driver profile is verified! Route publishing will be available soon.'
+                  : 'You cannot post rides until a Campus Safety Administrator marks your status as VERIFIED.'}
               </p>
             </div>
             <button
@@ -273,11 +273,11 @@ export default function DriverDashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <CarFront className="mx-auto h-10 w-10 text-cit-maroon" />
           <h3 className="mt-3 text-lg font-bold text-slate-900">
-            Route Creation & Waypoint Scheduling (SRS Feature 2)
+            Route Creation & Waypoint Scheduling
           </h3>
           <p className="mt-1 max-w-md mx-auto text-sm text-slate-600">
             {canPublish
-              ? 'Your account is VERIFIED. Interactive map route creation and waypoint scheduling will be added in Increment 2.'
+              ? 'Your account is VERIFIED. Interactive map route creation and waypoint scheduling are coming soon.'
               : 'Your driver status is currently ' + status + '. Ride publishing remains locked until verified by an Admin.'}
           </p>
         </div>
@@ -324,7 +324,7 @@ function VerificationBanner({ status, rejectionReason }) {
     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3.5">
       <Clock className="h-6 w-6 text-amber-700 shrink-0 mt-0.5" />
       <div>
-        <h3 className="text-base font-bold text-amber-950">Pending Campus Safety Audit (SRS FR-1.3)</h3>
+        <h3 className="text-base font-bold text-amber-950">Pending Campus Safety Audit</h3>
         <p className="text-sm text-amber-900 mt-0.5">
           Your driver&apos;s license and vehicle OR/CR are awaiting review by a Campus Safety Administrator. Ride posting is locked until approved.
         </p>
