@@ -4,11 +4,15 @@ import edu.cit.byahero.dto.DriverProfileDto;
 import edu.cit.byahero.dto.DriverProfileUpdateRequest;
 import edu.cit.byahero.dto.DriverVerificationRequest;
 import edu.cit.byahero.dto.UserResponse;
+import edu.cit.byahero.entity.BookingStatus;
 import edu.cit.byahero.entity.DriverProfile;
+import edu.cit.byahero.entity.RideStatus;
 import edu.cit.byahero.entity.User;
 import edu.cit.byahero.entity.UserRole;
 import edu.cit.byahero.entity.VerificationStatus;
+import edu.cit.byahero.repository.BookingRepository;
 import edu.cit.byahero.repository.DriverProfileRepository;
+import edu.cit.byahero.repository.RideRepository;
 import edu.cit.byahero.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +28,18 @@ public class DashboardService {
 
     private final UserRepository userRepository;
     private final DriverProfileRepository driverProfileRepository;
+    private final RideRepository rideRepository;
+    private final BookingRepository bookingRepository;
 
-    public DashboardService(UserRepository userRepository, DriverProfileRepository driverProfileRepository) {
+    public DashboardService(
+            UserRepository userRepository,
+            DriverProfileRepository driverProfileRepository,
+            RideRepository rideRepository,
+            BookingRepository bookingRepository) {
         this.userRepository = userRepository;
         this.driverProfileRepository = driverProfileRepository;
+        this.rideRepository = rideRepository;
+        this.bookingRepository = bookingRepository;
     }
 
     @Transactional(readOnly = true)
@@ -37,14 +49,20 @@ public class DashboardService {
 
         long verifiedDrivers = driverProfileRepository.countByVerificationStatus(VerificationStatus.VERIFIED);
         long totalCommuters = userRepository.countByRole(UserRole.PASSENGER);
+        long activeBookings = bookingRepository.countByPassengerIdAndStatusIn(
+                userId, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED));
+        long completedTrips = bookingRepository.findByPassengerIdOrderByCreatedAtDesc(userId).stream()
+                .filter(b -> b.getStatus() == BookingStatus.CONFIRMED
+                        && b.getRide().getStatus() == RideStatus.COMPLETED)
+                .count();
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("user", UserResponse.fromEntity(user, null));
         payload.put("stats", Map.of(
                 "verifiedDriversAvailable", verifiedDrivers,
                 "activeCampusCommuters", totalCommuters,
-                "activeBookings", 0,
-                "completedTrips", 0
+                "activeBookings", activeBookings,
+                "completedTrips", completedTrips
         ));
         return payload;
     }
@@ -57,14 +75,18 @@ public class DashboardService {
                 .orElseThrow(() -> new IllegalArgumentException("Driver profile not found."));
 
         boolean canPublishRides = profile.getVerificationStatus() == VerificationStatus.VERIFIED;
+        long publishedRides = rideRepository.countByDriverIdAndStatusIn(
+                userId,
+                List.of(RideStatus.SCHEDULED, RideStatus.DEPARTING_SOON, RideStatus.EN_ROUTE, RideStatus.ARRIVED));
+        long pendingBookingRequests = bookingRepository.countByRideDriverIdAndStatus(userId, BookingStatus.PENDING);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("user", UserResponse.fromEntity(user, DriverProfileDto.fromEntity(profile)));
         payload.put("canPublishRides", canPublishRides);
         payload.put("stats", Map.of(
                 "verificationStatus", profile.getVerificationStatus().name(),
-                "publishedRides", 0,
-                "pendingBookingRequests", 0
+                "publishedRides", publishedRides,
+                "pendingBookingRequests", pendingBookingRequests
         ));
         return payload;
     }

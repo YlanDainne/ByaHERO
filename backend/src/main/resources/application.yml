@@ -41,6 +41,9 @@ app:
   password-reset:
     expiration-minutes: ${PASSWORD_RESET_EXPIRATION_MINUTES:15}
     expose-demo-token: ${EXPOSE_DEMO_RESET_TOKEN:true}
+  sms:
+    semaphore-api-key: ${SEMAPHORE_API_KEY:}
+    sender-name: ${SEMAPHORE_SENDER_NAME:ByaHERO}
   seed:
     admin-email: ${SEED_ADMIN_EMAIL:admin@cit.edu}
     admin-password: ${SEED_ADMIN_PASSWORD:ByaHeroAdmin!2026}

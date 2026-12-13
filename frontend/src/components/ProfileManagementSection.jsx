@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Save, User } from 'lucide-react';
 import { authApi, profileApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,13 @@ export default function ProfileManagementSection({ user, onProfileUpdated }) {
 
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || '');
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.fullName || '');
+      setPhoneNumber(user.phoneNumber || '');
+    }
+  }, [user]);
   const [profileErrors, setProfileErrors] = useState({});
   const [profileMessage, setProfileMessage] = useState('');
   const [profileError, setProfileError] = useState('');

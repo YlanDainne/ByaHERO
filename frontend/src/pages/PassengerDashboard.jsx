@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BookmarkCheck,
   CarFront,
@@ -10,13 +10,15 @@ import {
   User,
 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
+import PassengerRidesSection from '../components/PassengerRidesSection';
+import PassengerBookingsSection from '../components/PassengerBookingsSection';
 import ProfileManagementSection from '../components/ProfileManagementSection';
 import { dashboardApi } from '../api/client';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Commuter Overview', icon: LayoutDashboard },
-  { id: 'discover', label: 'Find Campus Rides', icon: Compass, badge: 'Soon' },
-  { id: 'bookings', label: 'My Seat Bookings', icon: BookmarkCheck, badge: 'Soon' },
+  { id: 'discover', label: 'Find Campus Rides', icon: Compass },
+  { id: 'bookings', label: 'My Seat Bookings', icon: BookmarkCheck },
   { id: 'profile', label: 'Profile & Security', icon: User },
 ];
 
@@ -26,13 +28,17 @@ export default function PassengerDashboard() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadDashboard = useCallback(() => {
     dashboardApi
       .getPassengerDashboard()
       .then(setData)
       .catch((err) => setError(err.message || 'Failed to load passenger dashboard.'))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   return (
     <DashboardLayout navItems={NAV_ITEMS} activeTab={activeTab} onSelectTab={setActiveTab}>
@@ -124,7 +130,7 @@ export default function PassengerDashboard() {
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                  SMS waypoint arrival alerts & 4-digit boarding codes (coming soon).
+                  Automated SMS waypoint arrival alerts & 4-digit boarding codes.
                 </li>
               </ul>
             </div>
@@ -150,16 +156,17 @@ export default function PassengerDashboard() {
         </div>
       )}
 
-      {!loading && data && (activeTab === 'discover' || activeTab === 'bookings') && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <Compass className="mx-auto h-10 w-10 text-cit-maroon" />
-          <h3 className="mt-3 text-lg font-bold text-slate-900">
-            {activeTab === 'discover' ? 'Interactive Route Discovery' : 'Seat Reservation Engine'}
-          </h3>
-          <p className="mt-1 max-w-md mx-auto text-sm text-slate-600">
-            This feature is coming soon. Once launched, you will be able to browse active campus carpools and reserve seats here.
-          </p>
-        </div>
+      {!loading && data && activeTab === 'discover' && (
+        <PassengerRidesSection
+          onBookingCreated={() => {
+            loadDashboard();
+            setActiveTab('bookings');
+          }}
+        />
+      )}
+
+      {!loading && data && activeTab === 'bookings' && (
+        <PassengerBookingsSection onBookingUpdated={loadDashboard} />
       )}
 
       {!loading && data && activeTab === 'profile' && (

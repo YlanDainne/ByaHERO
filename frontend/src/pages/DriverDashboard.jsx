@@ -12,13 +12,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
+import DriverRidesSection from '../components/DriverRidesSection';
 import ProfileManagementSection from '../components/ProfileManagementSection';
 import { dashboardApi } from '../api/client';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Driver Overview', icon: LayoutDashboard },
   { id: 'vehicle', label: 'Vehicle & Verification', icon: FileCheck2 },
-  { id: 'routes', label: 'Publish & Manage Rides', icon: CalendarPlus, badge: 'Soon' },
+  { id: 'routes', label: 'Publish & Manage Rides', icon: CalendarPlus },
   { id: 'profile', label: 'Profile & Security', icon: User },
 ];
 
@@ -152,7 +153,7 @@ export default function DriverDashboard() {
                 {data.stats.publishedRides}
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                {canPublish ? 'Ready for route scheduling' : 'Awaiting verification'}
+                {data.stats.pendingBookingRequests || 0} pending booking request(s)
               </p>
             </div>
           </div>
@@ -163,7 +164,7 @@ export default function DriverDashboard() {
               <h3 className="text-base font-bold text-slate-900">Route Creation & Waypoint Scheduler</h3>
               <p className="text-sm text-slate-600 mt-1">
                 {canPublish
-                  ? 'Your driver profile is verified! Route publishing will be available soon.'
+                  ? 'Your driver profile is verified! Open the interactive map scheduler to publish rides and manage passenger requests.'
                   : 'You cannot post rides until a Campus Safety Administrator marks your status as VERIFIED.'}
               </p>
             </div>
@@ -270,17 +271,7 @@ export default function DriverDashboard() {
       )}
 
       {!loading && data && activeTab === 'routes' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <CarFront className="mx-auto h-10 w-10 text-cit-maroon" />
-          <h3 className="mt-3 text-lg font-bold text-slate-900">
-            Route Creation & Waypoint Scheduling
-          </h3>
-          <p className="mt-1 max-w-md mx-auto text-sm text-slate-600">
-            {canPublish
-              ? 'Your account is VERIFIED. Interactive map route creation and waypoint scheduling are coming soon.'
-              : 'Your driver status is currently ' + status + '. Ride publishing remains locked until verified by an Admin.'}
-          </p>
-        </div>
+        <DriverRidesSection canPublish={canPublish} onDataChanged={loadDashboard} />
       )}
 
       {!loading && data && activeTab === 'profile' && (

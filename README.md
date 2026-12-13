@@ -1,31 +1,23 @@
-# ByaHERO — Increments 1 & 2: User Accounts, Auth, Profile Management & Password Recovery
+# ByaHERO — University Campus Peer-to-Peer Carpooling & Commuter Coordination
 
-A university campus peer-to-peer carpooling and commuter coordination system built with **React + Tailwind CSS** and **Java Spring Boot 3 + PostgreSQL (Supabase)**.
+A university campus peer-to-peer carpooling and commuter coordination system built with **React + Tailwind CSS + Leaflet** and **Java Spring Boot 3 + PostgreSQL (Supabase)**.
 
-## Implemented Features (Increments 1 & 2)
-1. **User Account Creation (`/register`, `POST /api/auth/register`)**:
-   - Validates required fields (`fullName`, `institutionalEmail`, `phoneNumber`, `password`, `role`).
-   - Highlights `@cit.edu` as recommended while accepting any valid email format.
-   - Prevents duplicate accounts (`409 Conflict`).
-   - Hashes passwords with **BCrypt** (strength 12) before database storage.
-   - Assigns roles (`PASSENGER` or `DRIVER`; `ADMIN` cannot be self-registered).
-   - For `DRIVER` accounts, collects Driver's License, OR/CR, Plate Number, and Vehicle details (SRS FR-1.2), encrypting license and OR/CR values at rest using **AES-256-GCM**.
-2. **User Login & Logout (`/login`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`)**:
-   - Authenticates against PostgreSQL credentials and displays clear error messages for invalid credentials (`401`).
+## Implemented Features (Increments 1, 2 & 3)
+1. **User Account Creation & Institutional Onboarding (`/register`, `POST /api/auth/register`)**:
+   - Validates required fields, highlights `@cit.edu`, prevents duplicate accounts (`409 Conflict`), hashes passwords with **BCrypt** (strength 12), and encrypts `DRIVER` license and OR/CR values at rest with **AES-256-GCM**.
+2. **Authentication & Session Management (`/login`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`)**:
    - Issues signed **JWT** tokens stored in **`HttpOnly; SameSite=Strict`** cookies (`byahero_auth`).
-   - Terminates the session on logout by clearing the cookie.
-3. **Role-Based Dashboards & RBAC**:
-   - **Passenger Dashboard (`/passenger/dashboard`, `GET /api/passenger/dashboard`)**: Commuter overview, verified driver count, profile & security.
-   - **Driver Dashboard (`/driver/dashboard`, `GET /api/driver/dashboard`, `PUT /api/driver/profile`)**: Vehicle & verification status (`PENDING`, `VERIFIED`, `REJECTED`), enforcing SRS FR-1.3 (ride posting locked until Admin verifies).
-   - **Campus Safety Admin Dashboard (`/admin/dashboard`, `GET /api/admin/dashboard`, `PATCH /api/admin/drivers/{id}/verification`)**: Live user directory and Driver Verification Audit Queue to approve/reject drivers.
-4. **User Profile Management (`GET /api/profile`, `PUT /api/profile`, `GET/PUT /api/users/{id}/profile`)**:
-   - Authenticated users across all roles can view and edit their own `fullName` and `phoneNumber`.
-   - Enforces ownership checks (`403 Forbidden` if attempting to access or modify another user's profile).
-5. **Reset Password / Forgot Password (`/forgot-password`, `/reset-password`, `POST /api/auth/forgot-password`, `GET /api/auth/reset-password/validate`, `POST /api/auth/reset-password`)**:
-   - Generates cryptographically random, single-use, 15-minute expiring recovery tokens (stored as SHA-256 hashes in `password_reset_tokens`).
-   - Includes a local demo recovery preview link when SMTP is not configured (`EXPOSE_DEMO_RESET_TOKEN=true`).
-6. **Change Password (`POST /api/auth/change-password`)**:
-   - Requires verifying the current password, validates confirmation and password difference, hashes the new password with BCrypt, and immediately invalidates the previous password.
+3. **Role-Based Dashboards & Driver Verification Audit**:
+   - Separate dashboards for **Passenger** (`/passenger/dashboard`), **Driver** (`/driver/dashboard`), and **Campus Safety Admin** (`/admin/dashboard`).
+   - Admins audit and approve/reject drivers (`PATCH /api/admin/drivers/{id}/verification`); unverified drivers are blocked from publishing rides (`403 Forbidden`).
+4. **Profile Management & Password Recovery**:
+   - Edit own profile (`GET/PUT /api/profile`, ownership-enforced `403` on other users), change password (`POST /api/auth/change-password`), and forgot/reset password with single-use, 15-minute expiring SHA-256 tokens.
+5. **Route Creation & Waypoint Scheduling (`/api/rides`, `POST /api/rides`, `GET /api/rides/my`)**:
+   - Verified drivers place origin, pickup waypoints, and CIT-U gate destinations on an interactive **Leaflet + OpenStreetMap + OSRM** map, auto-computing road polylines and travel duration, seat capacity (1–8), and travel guidelines.
+6. **Interactive Route Discovery & Atomic Seat Reservations (`GET /api/rides`, `POST /api/bookings`, `PATCH /api/bookings/{id}/respond`, `POST /api/bookings/{id}/cancel`)**:
+   - Passengers filter rides by keyword, CIT-U gate, vehicle type, seat availability, and departure window; inspect driver verification and trip history; and reserve seats at a chosen waypoint using PostgreSQL **`SELECT ... FOR UPDATE`** (`PESSIMISTIC_WRITE`) row locking.
+7. **Trip Lifecycle, 4-Digit Boarding Codes & SMS Alerts (`PATCH /api/rides/{id}/status`, `POST /api/rides/{id}/bookings/{bookingId}/verify-boarding`, `GET /api/bookings/sms`)**:
+   - Drivers advance trips (`SCHEDULED → DEPARTING_SOON → EN_ROUTE → ARRIVED → COMPLETED`), triggering automated SMS alerts (Semaphore gateway when `SEMAPHORE_API_KEY` is set, or demo inbox logs), and verify passenger 4-digit boarding codes before departure.
 
 ## Setup & Running
 
