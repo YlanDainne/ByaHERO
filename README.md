@@ -33,10 +33,16 @@ Hibernate (`ddl-auto: update`) automatically creates `users` and `driver_profile
 ```powershell
 cd backend
 # Load .env variables into PowerShell or set DB_URL, DB_USERNAME, DB_PASSWORD, then:
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
-### 3. Run the Frontend
+### 3. Run Automated Backend Tests
+```powershell
+cd backend
+.\mvnw.cmd test
+```
+
+### 4. Run the Frontend
 ```powershell
 cd frontend
 npm install

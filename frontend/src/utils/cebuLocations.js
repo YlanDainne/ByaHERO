@@ -1,3 +1,5 @@
+import { routingApi } from '../api/client';
+
 export const CITU_GATES = [
   {
     name: 'CIT-U Main Gate (N. Bacalso Ave)',
@@ -32,45 +34,35 @@ export const CEBU_CORRIDOR_PRESETS = [
 export const VEHICLE_TYPES = ['Sedan', 'Hatchback', 'SUV', 'MPV / Van', 'Pickup'];
 
 /**
- * Fetches road polyline and estimated travel duration from OSRM.
- * Falls back cleanly to straight-segment distance calculation if OSRM is unreachable.
+ * Requests road polyline and estimated duration from the backend routing proxy
+ * (/api/routing/preview), falling back gracefully if the backend call fails.
  */
 export async function fetchOsrmRoute(points) {
   if (!points || points.length < 2) {
-    return { polyline: points || [], durationMinutes: 15 };
+    return { polyline: [], durationMinutes: 0, fallbackUsed: false, notice: null };
   }
-
-  const coordsParam = points.map((p) => `${p.lng},${p.lat}`).join(';');
-  const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
-
-    if (res.ok) {
-      const data = await res.json();
-      const route = data?.routes?.[0];
-      if (route?.geometry?.coordinates?.length) {
-        const latLngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-        const durationMinutes = Math.max(5, Math.round((route.duration || 900) / 60));
-        return { polyline: latLngs, durationMinutes };
-      }
-    }
+    const res = await routingApi.previewRoute(points);
+    return {
+      polyline: res.polyline || points.map((p) => [p.lat, p.lng]),
+      durationMinutes: res.durationMinutes || 15,
+      fallbackUsed: Boolean(res.fallbackUsed),
+      notice: res.notice || null,
+    };
   } catch {
-    // Graceful fallback below
+    const totalKm = points.reduce((acc, pt, idx) => {
+      if (idx === 0) return 0;
+      return acc + haversineKm(points[idx - 1], pt);
+    }, 0);
+
+    return {
+      polyline: points.map((p) => [p.lat, p.lng]),
+      durationMinutes: Math.max(8, Math.round((totalKm / 22) * 60)),
+      fallbackUsed: true,
+      notice: 'Road routing preview is temporarily unavailable; using direct path estimate.',
+    };
   }
-
-  const totalKm = points.reduce((acc, pt, idx) => {
-    if (idx === 0) return 0;
-    return acc + haversineKm(points[idx - 1], pt);
-  }, 0);
-
-  return {
-    polyline: points.map((p) => [p.lat, p.lng]),
-    durationMinutes: Math.max(8, Math.round((totalKm / 22) * 60)),
-  };
 }
 
 export function parsePolyline(polylineStr) {

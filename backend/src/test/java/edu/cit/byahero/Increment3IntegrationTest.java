@@ -132,7 +132,7 @@ class Increment3IntegrationTest {
                         .param("vehicleType", "Sedan")
                         .param("minSeats", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(rideId));
+                .andExpect(jsonPath("$.content[0].id").value(rideId));
 
         // 6. Overbooking rejected (requesting 4 seats when only 3 available)
         mockMvc.perform(post("/api/bookings")
@@ -162,7 +162,7 @@ class Increment3IntegrationTest {
 
         mockMvc.perform(get("/api/rides").cookie(passengerCookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].availableSeats").value(1));
+                .andExpect(jsonPath("$.content[0].availableSeats").value(1));
 
         // 8. Driver confirms booking -> generates 4-digit boarding code and SMS alert
         mockMvc.perform(patch("/api/bookings/" + bookingId + "/respond")
@@ -176,7 +176,7 @@ class Increment3IntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String boardingCode = objectMapper.readTree(myBookingsRes.getResponse().getContentAsString())
-                .get(0).get("boardingCode").asText();
+                .get("content").get(0).get("boardingCode").asText();
         assertThat(boardingCode).matches("\\d{4}");
 
         // 9. Driver transitions ride lifecycle and validates boarding code
@@ -215,7 +215,7 @@ class Increment3IntegrationTest {
         // Passenger SMS inbox contains confirmation + 15m departure + arrival alerts (3 total)
         mockMvc.perform(get("/api/bookings/sms").cookie(passengerCookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$.content.length()").value(3));
     }
 
     @Test
@@ -313,6 +313,6 @@ class Increment3IntegrationTest {
                         .cookie(passengerCookie)
                         .param("query", "SM City Cebu"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].availableSeats").value(2));
+                .andExpect(jsonPath("$.content[0].availableSeats").value(2));
     }
 }

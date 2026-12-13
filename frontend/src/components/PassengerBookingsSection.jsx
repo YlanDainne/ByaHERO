@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { bookingsApi } from '../api/client';
+import PaginationBar from './PaginationBar';
 
 const BOOKING_BADGE = {
   PENDING: 'bg-amber-100 text-amber-900',
@@ -21,7 +22,11 @@ const BOOKING_BADGE = {
 
 export default function PassengerBookingsSection({ onBookingUpdated }) {
   const [bookings, setBookings] = useState([]);
+  const [bookingPage, setBookingPage] = useState(0);
+  const [bookingMeta, setBookingMeta] = useState({ totalPages: 0, totalElements: 0 });
   const [smsInbox, setSmsInbox] = useState([]);
+  const [smsPage, setSmsPage] = useState(0);
+  const [smsMeta, setSmsMeta] = useState({ totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -29,24 +34,35 @@ export default function PassengerBookingsSection({ onBookingUpdated }) {
 
   const loadData = useCallback(async () => {
     try {
-      const [bList, smsList] = await Promise.all([
-        bookingsApi.getMyBookings(),
-        bookingsApi.getMySmsInbox(),
+      const [bRes, smsRes] = await Promise.all([
+        bookingsApi.getMyBookings(bookingPage, 10),
+        bookingsApi.getMySmsInbox(smsPage, 10),
       ]);
-      setBookings(bList);
-      setSmsInbox(smsList);
+      setBookings(bRes.content || []);
+      setBookingMeta({
+        totalPages: bRes.totalPages || 0,
+        totalElements: bRes.totalElements || 0,
+      });
+      setSmsInbox(smsRes.content || []);
+      setSmsMeta({
+        totalPages: smsRes.totalPages || 0,
+        totalElements: smsRes.totalElements || 0,
+      });
     } catch (err) {
       setError(err.message || 'Unable to load seat bookings.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [bookingPage, smsPage]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   const handleCancel = async (bookingId) => {
+    if (!window.confirm('Cancel this seat reservation and release your seat(s)?')) {
+      return;
+    }
     setCancellingId(bookingId);
     setError('');
     setFeedback('');
@@ -174,6 +190,13 @@ export default function PassengerBookingsSection({ onBookingUpdated }) {
             </div>
           );
         })}
+
+        <PaginationBar
+          page={bookingPage}
+          totalPages={bookingMeta.totalPages}
+          totalElements={bookingMeta.totalElements}
+          onPageChange={setBookingPage}
+        />
       </section>
 
       {/* Automated SMS Notifications Log */}
@@ -201,6 +224,12 @@ export default function PassengerBookingsSection({ onBookingUpdated }) {
             ))}
           </div>
         )}
+        <PaginationBar
+          page={smsPage}
+          totalPages={smsMeta.totalPages}
+          totalElements={smsMeta.totalElements}
+          onPageChange={setSmsPage}
+        />
       </section>
     </div>
   );

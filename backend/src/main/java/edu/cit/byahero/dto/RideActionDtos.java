@@ -3,6 +3,7 @@ package edu.cit.byahero.dto;
 import edu.cit.byahero.entity.RideStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 public class RideActionDtos {
 
@@ -34,6 +35,7 @@ public class RideActionDtos {
 
     public static class VerifyBoardingRequest {
         @NotBlank(message = "4-digit boarding code is required.")
+        @Pattern(regexp = "^\\d{4}$", message = "Boarding code must be a 4-digit number.")
         private String boardingCode;
 
         public String getBoardingCode() {

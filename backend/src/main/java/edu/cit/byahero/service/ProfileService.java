@@ -5,6 +5,7 @@ import edu.cit.byahero.dto.UpdateProfileRequest;
 import edu.cit.byahero.dto.UserResponse;
 import edu.cit.byahero.entity.User;
 import edu.cit.byahero.entity.UserRole;
+import edu.cit.byahero.exception.ResourceNotFoundException;
 import edu.cit.byahero.repository.DriverProfileRepository;
 import edu.cit.byahero.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,14 +28,14 @@ public class ProfileService {
     @Transactional(readOnly = true)
     public UserResponse getOwnProfile(UUID authenticatedUserId) {
         User user = userRepository.findById(authenticatedUserId)
-                .orElseThrow(() -> new IllegalArgumentException("User profile not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found."));
         return toUserResponse(user);
     }
 
     @Transactional
     public UserResponse updateOwnProfile(UUID authenticatedUserId, UpdateProfileRequest request) {
         User user = userRepository.findById(authenticatedUserId)
-                .orElseThrow(() -> new IllegalArgumentException("User profile not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found."));
 
         user.setFullName(request.getFullName().trim());
         user.setPhoneNumber(request.getPhoneNumber().trim());

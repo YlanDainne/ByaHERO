@@ -41,6 +41,15 @@ public record RideDto(
             DriverProfile driverProfile,
             long driverCompletedTrips,
             List<BookingDto> bookings) {
+        return fromEntity(ride, driverProfile, driverCompletedTrips, bookings, true);
+    }
+
+    public static RideDto fromEntity(
+            Ride ride,
+            DriverProfile driverProfile,
+            long driverCompletedTrips,
+            List<BookingDto> bookings,
+            boolean includeDriverPhone) {
         List<WaypointDto> waypointDtos = ride.getWaypoints().stream()
                 .map(WaypointDto::fromEntity)
                 .toList();
@@ -49,7 +58,7 @@ public record RideDto(
                 ride.getId(),
                 ride.getDriver().getId(),
                 ride.getDriver().getFullName(),
-                ride.getDriver().getPhoneNumber(),
+                includeDriverPhone ? ride.getDriver().getPhoneNumber() : null,
                 driverProfile != null ? driverProfile.getVerificationStatus().name() : "PENDING",
                 driverCompletedTrips,
                 driverProfile != null ? driverProfile.getVehicleMake() : "",

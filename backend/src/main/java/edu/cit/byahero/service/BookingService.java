@@ -2,10 +2,15 @@ package edu.cit.byahero.service;
 
 import edu.cit.byahero.dto.BookingDto;
 import edu.cit.byahero.dto.CreateBookingRequest;
+import edu.cit.byahero.dto.PagedResponse;
 import edu.cit.byahero.dto.SmsNotificationDto;
 import edu.cit.byahero.entity.*;
+import edu.cit.byahero.exception.ConflictException;
+import edu.cit.byahero.exception.ResourceNotFoundException;
 import edu.cit.byahero.exception.ValidationException;
 import edu.cit.byahero.repository.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,11 +56,11 @@ public class BookingService {
     @Transactional
     public BookingDto requestBooking(UUID passengerId, CreateBookingRequest request) {
         User passenger = userRepository.findById(passengerId)
-                .orElseThrow(() -> new IllegalArgumentException("Passenger account not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Passenger account not found."));
 
         // Acquire PESSIMISTIC_WRITE row lock on the Ride record to prevent concurrent overbooking
         Ride ride = rideRepository.findByIdForUpdate(request.getRideId())
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
 
         if (ride.getDriver().getId().equals(passengerId)) {
             throw new ValidationException(
@@ -64,23 +69,17 @@ public class BookingService {
         }
 
         if (ride.getStatus() != RideStatus.SCHEDULED && ride.getStatus() != RideStatus.DEPARTING_SOON) {
-            throw new ValidationException(
-                    "This ride is no longer accepting seat reservations.",
-                    Map.of("rideId", "Ride status is " + ride.getStatus()));
+            throw new ConflictException("This ride is no longer accepting seat reservations (" + ride.getStatus() + ").");
         }
 
         boolean alreadyBooked = bookingRepository.existsByRideIdAndPassengerIdAndStatusIn(
                 ride.getId(), passengerId, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED));
         if (alreadyBooked) {
-            throw new ValidationException(
-                    "You already have an active seat request on this ride.",
-                    Map.of("rideId", "Duplicate booking request on the same ride."));
+            throw new ConflictException("You already have an active seat request on this ride.");
         }
 
         Waypoint waypoint = waypointRepository.findByIdAndRideId(request.getWaypointId(), ride.getId())
-                .orElseThrow(() -> new ValidationException(
-                        "Selected waypoint does not belong to this ride.",
-                        Map.of("waypointId", "Invalid pickup waypoint.")));
+                .orElseThrow(() -> new ResourceNotFoundException("Selected pickup waypoint was not found on this ride."));
 
         if (ride.getAvailableSeats() < request.getSeatsReserved()) {
             throw new ValidationException(
@@ -107,20 +106,20 @@ public class BookingService {
     @Transactional
     public BookingDto respondToBooking(UUID driverId, UUID bookingId, boolean accept) {
         Booking lookup = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Booking not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
 
         // Consistent global lock order: Ride -> Booking to prevent lock-order inversion
         Ride ride = rideRepository.findByIdForUpdate(lookup.getRide().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Booking not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
 
         if (!ride.getDriver().getId().equals(driverId)) {
             throw new AccessDeniedException("You do not have permission to manage bookings for this ride.");
         }
 
         if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new IllegalArgumentException("Only PENDING booking requests can be accepted or declined.");
+            throw new ConflictException("Only PENDING booking requests can be accepted or declined.");
         }
 
         if (accept) {
@@ -143,24 +142,24 @@ public class BookingService {
     @Transactional
     public BookingDto cancelBooking(UUID passengerId, UUID bookingId) {
         Booking lookup = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Booking not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
 
         // Consistent global lock order: Ride -> Booking
         Ride ride = rideRepository.findByIdForUpdate(lookup.getRide().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Booking not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
 
         if (!booking.getPassenger().getId().equals(passengerId)) {
             throw new AccessDeniedException("You do not have permission to cancel another user's booking.");
         }
 
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
-            throw new IllegalArgumentException("This booking is already " + booking.getStatus() + ".");
+            throw new ConflictException("This booking is already " + booking.getStatus() + ".");
         }
 
         if (ride.getStatus() == RideStatus.COMPLETED || ride.getStatus() == RideStatus.CANCELLED) {
-            throw new IllegalArgumentException("Cannot cancel a booking for a completed or cancelled ride.");
+            throw new ConflictException("Cannot cancel a booking for a completed or cancelled ride.");
         }
 
         booking.setStatus(BookingStatus.CANCELLED);
@@ -173,20 +172,25 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
-    public List<BookingDto> getPassengerBookings(UUID passengerId) {
-        return bookingRepository.findByPassengerIdOrderByCreatedAtDesc(passengerId).stream()
-                .map(b -> {
-                    DriverProfile dp = driverProfileRepository.findByUserId(b.getRide().getDriver().getId()).orElse(null);
-                    return BookingDto.fromEntity(b, true, formatVehicleSummary(dp));
-                })
-                .toList();
+    public PagedResponse<BookingDto> getPassengerBookings(UUID passengerId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<Booking> bookingPage = bookingRepository.findByPassengerIdOrderByCreatedAtDesc(
+                passengerId, PageRequest.of(safePage, safeSize));
+        Page<BookingDto> dtoPage = bookingPage.map(b -> {
+            DriverProfile dp = driverProfileRepository.findByUserId(b.getRide().getDriver().getId()).orElse(null);
+            return BookingDto.fromEntity(b, true, formatVehicleSummary(dp));
+        });
+        return PagedResponse.fromPage(dtoPage);
     }
 
     @Transactional(readOnly = true)
-    public List<SmsNotificationDto> getPassengerSmsInbox(UUID passengerId) {
-        return smsNotificationRepository.findByRecipientIdOrderByCreatedAtDesc(passengerId).stream()
-                .map(SmsNotificationDto::fromEntity)
-                .toList();
+    public PagedResponse<SmsNotificationDto> getPassengerSmsInbox(UUID passengerId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<SmsNotification> smsPage = smsNotificationRepository.findByRecipientIdOrderByCreatedAtDesc(
+                passengerId, PageRequest.of(safePage, safeSize));
+        return PagedResponse.fromPage(smsPage.map(SmsNotificationDto::fromEntity));
     }
 
     private String generateFourDigitCode() {

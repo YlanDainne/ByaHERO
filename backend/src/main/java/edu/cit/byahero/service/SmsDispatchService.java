@@ -26,15 +26,18 @@ public class SmsDispatchService {
     private final SmsNotificationRepository smsRepository;
     private final String semaphoreApiKey;
     private final String senderName;
+    private final String semaphoreUrl;
     private RestClient restClient;
 
     public SmsDispatchService(
             SmsNotificationRepository smsRepository,
             @Value("${app.sms.semaphore-api-key:}") String semaphoreApiKey,
-            @Value("${app.sms.sender-name:ByaHERO}") String senderName) {
+            @Value("${app.sms.sender-name:ByaHERO}") String senderName,
+            @Value("${app.sms.semaphore-url:https://api.semaphore.co/api/v4/messages}") String semaphoreUrl) {
         this.smsRepository = smsRepository;
         this.semaphoreApiKey = semaphoreApiKey == null ? "" : semaphoreApiKey.trim();
         this.senderName = senderName;
+        this.semaphoreUrl = semaphoreUrl;
     }
 
     private RestClient getRestClient() {
@@ -105,7 +108,7 @@ public class SmsDispatchService {
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
                 getRestClient().post()
-                        .uri("https://api.semaphore.co/api/v4/messages")
+                        .uri(semaphoreUrl)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(Map.of(
                                 "apikey", semaphoreApiKey,

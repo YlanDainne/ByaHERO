@@ -6,11 +6,13 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const refreshUser = useCallback(async () => {
     try {
       const currentUser = await authApi.me();
       setUser(currentUser);
+      setSessionExpired(false);
       return currentUser;
     } catch {
       setUser(null);
@@ -24,14 +26,25 @@ export function AuthProvider({ children }) {
     refreshUser();
   }, [refreshUser]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setSessionExpired(true);
+    };
+    window.addEventListener('byahero:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('byahero:unauthorized', handleUnauthorized);
+  }, []);
+
   const login = async (credentials) => {
     const loggedInUser = await authApi.login(credentials);
+    setSessionExpired(false);
     setUser(loggedInUser);
     return loggedInUser;
   };
 
   const register = async (payload) => {
     const registeredUser = await authApi.register(payload);
+    setSessionExpired(false);
     setUser(registeredUser);
     return registeredUser;
   };
@@ -40,12 +53,15 @@ export function AuthProvider({ children }) {
     try {
       await authApi.logout();
     } finally {
+      setSessionExpired(false);
       setUser(null);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{ user, loading, sessionExpired, login, register, logout, refreshUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

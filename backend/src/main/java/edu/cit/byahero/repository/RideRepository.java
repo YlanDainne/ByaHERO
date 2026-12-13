@@ -3,6 +3,8 @@ package edu.cit.byahero.repository;
 import edu.cit.byahero.entity.Ride;
 import edu.cit.byahero.entity.RideStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -20,7 +22,7 @@ public interface RideRepository extends JpaRepository<Ride, UUID> {
     Optional<Ride> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"driver", "waypoints"})
-    List<Ride> findByDriverIdOrderByDepartureTimeDesc(UUID driverId);
+    Page<Ride> findByDriverIdOrderByDepartureTimeDesc(UUID driverId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"driver", "waypoints"})
     List<Ride> findByStatusInOrderByDepartureTimeAsc(List<RideStatus> statuses);

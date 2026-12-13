@@ -3,6 +3,7 @@ package edu.cit.byahero.service;
 import edu.cit.byahero.dto.DriverProfileDto;
 import edu.cit.byahero.dto.DriverProfileUpdateRequest;
 import edu.cit.byahero.dto.DriverVerificationRequest;
+import edu.cit.byahero.dto.PagedResponse;
 import edu.cit.byahero.dto.UserResponse;
 import edu.cit.byahero.entity.BookingStatus;
 import edu.cit.byahero.entity.DriverProfile;
@@ -10,10 +11,13 @@ import edu.cit.byahero.entity.RideStatus;
 import edu.cit.byahero.entity.User;
 import edu.cit.byahero.entity.UserRole;
 import edu.cit.byahero.entity.VerificationStatus;
+import edu.cit.byahero.exception.ResourceNotFoundException;
 import edu.cit.byahero.repository.BookingRepository;
 import edu.cit.byahero.repository.DriverProfileRepository;
 import edu.cit.byahero.repository.RideRepository;
 import edu.cit.byahero.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -148,7 +152,7 @@ public class DashboardService {
     @Transactional
     public DriverProfileDto reviewDriverVerification(UUID driverProfileId, DriverVerificationRequest request) {
         DriverProfile profile = driverProfileRepository.findById(driverProfileId)
-                .orElseThrow(() -> new IllegalArgumentException("Driver profile not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found."));
 
         VerificationStatus targetStatus = request.getStatus();
         if (targetStatus == VerificationStatus.PENDING) {
@@ -170,5 +174,23 @@ public class DashboardService {
 
         userRepository.save(profile.getUser());
         return DriverProfileDto.fromEntity(driverProfileRepository.save(profile));
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<DriverProfileDto> getAdminDrivers(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<DriverProfile> profiles = driverProfileRepository.findAllByOrderBySubmittedAtDesc(
+                PageRequest.of(safePage, safeSize));
+        return PagedResponse.fromPage(profiles.map(DriverProfileDto::fromEntity));
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<UserResponse> getAdminUsers(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<User> users = userRepository.findAllByOrderByCreatedAtDesc(
+                PageRequest.of(safePage, safeSize));
+        return PagedResponse.fromPage(users.map(u -> UserResponse.fromEntity(u, null)));
     }
 }

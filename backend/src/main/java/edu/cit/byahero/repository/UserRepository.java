@@ -2,6 +2,8 @@ package edu.cit.byahero.repository;
 
 import edu.cit.byahero.entity.User;
 import edu.cit.byahero.entity.UserRole;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -13,4 +15,5 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByInstitutionalEmailIgnoreCase(String institutionalEmail);
     long countByRole(UserRole role);
     List<User> findAllByOrderByCreatedAtDesc();
+    Page<User> findAllByOrderByCreatedAtDesc(Pageable pageable);
 }

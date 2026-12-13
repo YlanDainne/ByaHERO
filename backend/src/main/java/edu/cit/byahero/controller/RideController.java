@@ -2,6 +2,7 @@ package edu.cit.byahero.controller;
 
 import edu.cit.byahero.dto.BookingDto;
 import edu.cit.byahero.dto.CreateRideRequest;
+import edu.cit.byahero.dto.PagedResponse;
 import edu.cit.byahero.dto.RideActionDtos.RideStatusUpdateRequest;
 import edu.cit.byahero.dto.RideActionDtos.VerifyBoardingRequest;
 import edu.cit.byahero.dto.RideDto;
@@ -39,22 +40,27 @@ public class RideController {
     }
 
     @GetMapping
-    public ResponseEntity<List<RideDto>> searchRides(
+    public ResponseEntity<PagedResponse<RideDto>> searchRides(
             @RequestParam(required = false) String destinationCampus,
             @RequestParam(required = false) String vehicleType,
             @RequestParam(required = false) Integer minSeats,
             @RequestParam(required = false) Instant departureAfter,
             @RequestParam(required = false) Instant departureBefore,
-            @RequestParam(required = false) String query) {
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(
                 rideService.searchActiveRides(
-                        destinationCampus, vehicleType, minSeats, departureAfter, departureBefore, query));
+                        destinationCampus, vehicleType, minSeats, departureAfter, departureBefore, query, page, size));
     }
 
     @GetMapping("/my")
     @PreAuthorize("hasRole('DRIVER')")
-    public ResponseEntity<List<RideDto>> getMyRides(@AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(rideService.getDriverRides(principal.getId()));
+    public ResponseEntity<PagedResponse<RideDto>> getMyRides(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(rideService.getDriverRides(principal.getId(), page, size));
     }
 
     @PatchMapping("/{rideId}/status")

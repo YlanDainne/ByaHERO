@@ -11,11 +11,14 @@ import {
   Users,
 } from 'lucide-react';
 import { bookingsApi, ridesApi } from '../api/client';
+import PaginationBar from './PaginationBar';
 import RouteMap from './RouteMap';
 import { CITU_GATES, VEHICLE_TYPES } from '../utils/cebuLocations';
 
 export default function PassengerRidesSection({ onBookingCreated }) {
   const [rides, setRides] = useState([]);
+  const [page, setPage] = useState(0);
+  const [pageMeta, setPageMeta] = useState({ totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -53,8 +56,13 @@ export default function PassengerRidesSection({ onBookingCreated }) {
         params.departureBefore = end.toISOString();
       }
 
-      const list = await ridesApi.searchRides(params);
+      const listRes = await ridesApi.searchRides({ ...params, page, size: 10 });
+      const list = listRes.content || [];
       setRides(list);
+      setPageMeta({
+        totalPages: listRes.totalPages || 0,
+        totalElements: listRes.totalElements || 0,
+      });
 
       if (list.length > 0) {
         setSelectedRide((prevSelected) => {
@@ -77,7 +85,7 @@ export default function PassengerRidesSection({ onBookingCreated }) {
     } finally {
       setLoading(false);
     }
-  }, [query, destinationCampus, vehicleType, minSeats, timeWindow]);
+  }, [query, destinationCampus, vehicleType, minSeats, timeWindow, page]);
 
   useEffect(() => {
     loadRides();
@@ -133,7 +141,10 @@ export default function PassengerRidesSection({ onBookingCreated }) {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setPage(0);
+                setQuery(e.target.value);
+              }}
               placeholder="Origin, waypoint, driver..."
               className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs focus:border-cit-maroon focus:outline-none"
             />
@@ -141,7 +152,10 @@ export default function PassengerRidesSection({ onBookingCreated }) {
 
           <select
             value={destinationCampus}
-            onChange={(e) => setDestinationCampus(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setDestinationCampus(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cit-maroon focus:outline-none"
           >
             <option value="">All CIT-U Gates</option>
@@ -154,7 +168,10 @@ export default function PassengerRidesSection({ onBookingCreated }) {
 
           <select
             value={vehicleType}
-            onChange={(e) => setVehicleType(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setVehicleType(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cit-maroon focus:outline-none"
           >
             <option value="ALL">All Vehicle Types</option>
@@ -167,7 +184,10 @@ export default function PassengerRidesSection({ onBookingCreated }) {
 
           <select
             value={minSeats}
-            onChange={(e) => setMinSeats(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setMinSeats(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cit-maroon focus:outline-none"
           >
             <option value="1">At least 1 seat</option>
@@ -178,7 +198,10 @@ export default function PassengerRidesSection({ onBookingCreated }) {
 
           <select
             value={timeWindow}
-            onChange={(e) => setTimeWindow(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setTimeWindow(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cit-maroon focus:outline-none"
           >
             <option value="ALL">Any Departure Time</option>
@@ -218,7 +241,7 @@ export default function PassengerRidesSection({ onBookingCreated }) {
           {/* Available Rides Cards */}
           <div className="space-y-3">
             <h3 className="text-sm font-bold uppercase tracking-wide text-slate-600">
-              Matching Routes ({rides.length})
+              Matching Routes ({pageMeta.totalElements || rides.length})
             </h3>
 
             {loading && (
@@ -277,6 +300,13 @@ export default function PassengerRidesSection({ onBookingCreated }) {
                 </button>
               );
             })}
+
+            <PaginationBar
+              page={page}
+              totalPages={pageMeta.totalPages}
+              totalElements={pageMeta.totalElements}
+              onPageChange={setPage}
+            />
           </div>
         </div>
 

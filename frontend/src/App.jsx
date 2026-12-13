@@ -14,6 +14,7 @@ import PassengerDashboard from './pages/PassengerDashboard';
 import DriverDashboard from './pages/DriverDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import UnauthorizedPage from './pages/UnauthorizedPage';
+import NotFoundPage from './pages/NotFoundPage';
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -48,7 +49,7 @@ export default function App() {
           </Route>
 
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
-          <Route path="*" element={<RootRedirect />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

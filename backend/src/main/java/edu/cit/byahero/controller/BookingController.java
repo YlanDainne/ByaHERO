@@ -2,6 +2,7 @@ package edu.cit.byahero.controller;
 
 import edu.cit.byahero.dto.BookingDto;
 import edu.cit.byahero.dto.CreateBookingRequest;
+import edu.cit.byahero.dto.PagedResponse;
 import edu.cit.byahero.dto.RideActionDtos.BookingDecisionRequest;
 import edu.cit.byahero.dto.SmsNotificationDto;
 import edu.cit.byahero.security.UserPrincipal;
@@ -13,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -37,14 +37,20 @@ public class BookingController {
 
     @GetMapping("/my")
     @PreAuthorize("hasRole('PASSENGER')")
-    public ResponseEntity<List<BookingDto>> getMyBookings(@AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(bookingService.getPassengerBookings(principal.getId()));
+    public ResponseEntity<PagedResponse<BookingDto>> getMyBookings(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(bookingService.getPassengerBookings(principal.getId(), page, size));
     }
 
     @GetMapping("/sms")
     @PreAuthorize("hasRole('PASSENGER')")
-    public ResponseEntity<List<SmsNotificationDto>> getMySmsInbox(@AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(bookingService.getPassengerSmsInbox(principal.getId()));
+    public ResponseEntity<PagedResponse<SmsNotificationDto>> getMySmsInbox(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(bookingService.getPassengerSmsInbox(principal.getId(), page, size));
     }
 
     @PatchMapping("/{bookingId}/respond")

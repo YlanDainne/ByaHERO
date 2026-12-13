@@ -8,24 +8,35 @@ import java.util.List;
 public class CreateRideRequest {
 
     @NotBlank(message = "Origin name is required.")
+    @Size(max = 180, message = "Origin name cannot exceed 180 characters.")
     private String originName;
 
     @NotNull(message = "Origin latitude is required.")
+    @DecimalMin(value = "-90.0", message = "Origin latitude must be >= -90.")
+    @DecimalMax(value = "90.0", message = "Origin latitude must be <= 90.")
     private Double originLat;
 
     @NotNull(message = "Origin longitude is required.")
+    @DecimalMin(value = "-180.0", message = "Origin longitude must be >= -180.")
+    @DecimalMax(value = "180.0", message = "Origin longitude must be <= 180.")
     private Double originLng;
 
     @NotBlank(message = "Destination campus gate is required.")
+    @Size(max = 160, message = "Destination campus gate cannot exceed 160 characters.")
     private String destinationCampus;
 
     @NotNull(message = "Destination latitude is required.")
+    @DecimalMin(value = "-90.0", message = "Destination latitude must be >= -90.")
+    @DecimalMax(value = "90.0", message = "Destination latitude must be <= 90.")
     private Double destinationLat;
 
     @NotNull(message = "Destination longitude is required.")
+    @DecimalMin(value = "-180.0", message = "Destination longitude must be >= -180.")
+    @DecimalMax(value = "180.0", message = "Destination longitude must be <= 180.")
     private Double destinationLng;
 
     @NotNull(message = "Departure time is required.")
+    @Future(message = "Departure date and time must be in the future.")
     private Instant departureTime;
 
     @Min(value = 1, message = "Available seats must be at least 1.")
@@ -33,28 +44,37 @@ public class CreateRideRequest {
     private int totalSeats;
 
     @NotBlank(message = "Vehicle type is required.")
+    @Size(max = 40, message = "Vehicle type cannot exceed 40 characters.")
     private String vehicleType;
 
     @Size(max = 500, message = "Travel guidelines cannot exceed 500 characters.")
     private String travelGuidelines;
 
     @Min(value = 1, message = "Estimated duration must be at least 1 minute.")
+    @Max(value = 600, message = "Estimated duration cannot exceed 600 minutes.")
     private int estimatedDurationMinutes = 30;
 
+    @Size(max = 100000, message = "Route polyline payload is too large.")
     private String routePolyline;
 
     @NotEmpty(message = "At least one pickup waypoint is required.")
+    @Size(max = 15, message = "Cannot exceed 15 pickup waypoints per ride.")
     @Valid
     private List<WaypointInput> waypoints;
 
     public static class WaypointInput {
         @NotBlank(message = "Waypoint name is required.")
+        @Size(max = 180, message = "Waypoint name cannot exceed 180 characters.")
         private String stopName;
 
         @NotNull(message = "Waypoint latitude is required.")
+        @DecimalMin(value = "-90.0", message = "Waypoint latitude must be >= -90.")
+        @DecimalMax(value = "90.0", message = "Waypoint latitude must be <= 90.")
         private Double latitude;
 
         @NotNull(message = "Waypoint longitude is required.")
+        @DecimalMin(value = "-180.0", message = "Waypoint longitude must be >= -180.")
+        @DecimalMax(value = "180.0", message = "Waypoint longitude must be <= 180.")
         private Double longitude;
 
         private Instant estimatedArrival;

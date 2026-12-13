@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { bookingsApi, ridesApi } from '../api/client';
+import PaginationBar from './PaginationBar';
 import RouteMap from './RouteMap';
 import {
   CEBU_CORRIDOR_PRESETS,
@@ -22,11 +23,35 @@ import {
   fetchOsrmRoute,
 } from '../utils/cebuLocations';
 
-function defaultDepartureLocal() {
-  const dt = new Date(Date.now() + 60 * 60 * 1000);
+function formatLocalDateTimeInput(dt) {
   const offset = dt.getTimezoneOffset();
   const local = new Date(dt.getTime() - offset * 60 * 1000);
   return local.toISOString().slice(0, 16);
+}
+
+function defaultDepartureLocal() {
+  return formatLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000));
+}
+
+function currentMinDepartureLocal() {
+  return formatLocalDateTimeInput(new Date(Date.now() + 60 * 1000));
+}
+
+function clampLat(lat) {
+  return Math.max(-90, Math.min(90, Number(lat.toFixed(5))));
+}
+
+function normalizeLng(lng) {
+  const wrapped = ((((lng + 180) % 360) + 360) % 360) - 180;
+  return Number(wrapped.toFixed(5));
+}
+
+function formatApiError(err, fallback) {
+  const fieldMsgs = err?.fieldErrors ? Object.values(err.fieldErrors).filter(Boolean) : [];
+  if (fieldMsgs.length > 0) {
+    return `${err.message || fallback} (${fieldMsgs.join(' ')})`;
+  }
+  return err?.message || fallback;
 }
 
 const NEXT_STATUS_META = {
@@ -54,6 +79,8 @@ const NEXT_STATUS_META = {
 
 export default function DriverRidesSection({ canPublish, onDataChanged }) {
   const [rides, setRides] = useState([]);
+  const [page, setPage] = useState(0);
+  const [pageMeta, setPageMeta] = useState({ totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -66,8 +93,10 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
   const [customStopName, setCustomStopName] = useState('');
   const [routePolyline, setRoutePolyline] = useState([]);
   const [estimatedDurationMinutes, setEstimatedDurationMinutes] = useState(0);
+  const [routeNotice, setRouteNotice] = useState('');
   const [routingBusy, setRoutingBusy] = useState(false);
 
+  const [minDepartureLocal, setMinDepartureLocal] = useState(currentMinDepartureLocal);
   const [departureLocal, setDepartureLocal] = useState(defaultDepartureLocal);
   const [totalSeats, setTotalSeats] = useState(4);
   const [vehicleType, setVehicleType] = useState(VEHICLE_TYPES[0]);
@@ -75,32 +104,39 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
     'Please arrive at the pickup pin 5 minutes early. Have your 4-digit boarding code ready.'
   );
   const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
+  const [publishFeedback, setPublishFeedback] = useState('');
 
   // Boarding & SMS state
   const [codeInputs, setCodeInputs] = useState({});
   const [smsLogsByRide, setSmsLogsByRide] = useState({});
   const [busyAction, setBusyAction] = useState('');
 
-  const loadMyRides = useCallback(async () => {
+  const loadMyRides = useCallback(async (targetPage = page) => {
     try {
-      const list = await ridesApi.getMyRides();
-      setRides(list);
+      const res = await ridesApi.getMyRides(targetPage, 10);
+      setRides(res.content || []);
+      setPageMeta({
+        totalPages: res.totalPages || 0,
+        totalElements: res.totalElements || 0,
+      });
     } catch (err) {
       setError(err.message || 'Unable to load your scheduled rides.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
-    loadMyRides();
-  }, [loadMyRides]);
+    loadMyRides(page);
+  }, [loadMyRides, page]);
 
   // Recompute route polyline and duration whenever origin, waypoints, or destination change
   useEffect(() => {
     if (!origin || !destination) {
       setRoutePolyline([]);
       setEstimatedDurationMinutes(0);
+      setRouteNotice('');
       return;
     }
     let cancelled = false;
@@ -117,6 +153,7 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
         if (cancelled) return;
         setRoutePolyline(res.polyline);
         setEstimatedDurationMinutes(res.durationMinutes);
+        setRouteNotice(res.fallbackUsed && res.notice ? res.notice : '');
       })
       .finally(() => {
         if (!cancelled) setRoutingBusy(false);
@@ -128,8 +165,9 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
   }, [origin, waypoints, destination]);
 
   const handleMapClick = ({ lat, lng }) => {
-    const roundedLat = Number(lat.toFixed(5));
-    const roundedLng = Number(lng.toFixed(5));
+    const roundedLat = clampLat(lat);
+    const roundedLng = normalizeLng(lng);
+    setPublishError('');
     if (clickTarget === 'origin') {
       setOrigin({
         name: customStopName.trim() || `Custom Origin (${roundedLat}, ${roundedLng})`,
@@ -150,6 +188,7 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
   };
 
   const addPresetWaypoint = (preset) => {
+    setPublishError('');
     setWaypoints((prev) => [
       ...prev,
       { stopName: preset.name, latitude: preset.lat, longitude: preset.lng },
@@ -160,62 +199,108 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
     setWaypoints((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const departureTimestamp = departureLocal ? new Date(departureLocal).getTime() : NaN;
+  const isPastDeparture = Boolean(departureLocal) && (Number.isNaN(departureTimestamp) || departureTimestamp <= Date.now());
+
   const handlePublishRide = async (e) => {
     e.preventDefault();
     setError('');
     setFeedback('');
+    setPublishError('');
+    setPublishFeedback('');
+    setMinDepartureLocal(currentMinDepartureLocal());
 
     if (!origin) {
-      setError('Please set your starting origin by clicking the map or choosing from the dropdown.');
+      const msg = 'Please set your starting origin by clicking the map or choosing from the dropdown.';
+      setError(msg);
+      setPublishError(msg);
       return;
     }
     if (!destination) {
-      setError('Please choose a destination CIT-U campus gate.');
+      const msg = 'Please choose a destination CIT-U campus gate.';
+      setError(msg);
+      setPublishError(msg);
       return;
     }
     if (waypoints.length === 0) {
-      setError('Please add at least one pickup waypoint on the map or from presets.');
+      const msg = 'Please add at least one pickup waypoint on the map or from the quick presets above.';
+      setError(msg);
+      setPublishError(msg);
       return;
     }
-    if (!departureLocal || new Date(departureLocal).getTime() < Date.now() - 60000) {
-      setError('Please select an upcoming departure date and time.');
+    const sanitizedWaypoints = waypoints.map((wp, idx) => ({
+      stopName: (wp.stopName || '').trim() || `Pickup Stop #${idx + 1}`,
+      latitude: clampLat(Number(wp.latitude)),
+      longitude: normalizeLng(Number(wp.longitude)),
+    }));
+
+    const parsedDepartureMs = departureLocal ? new Date(departureLocal).getTime() : NaN;
+    if (!departureLocal || Number.isNaN(parsedDepartureMs) || parsedDepartureMs <= Date.now()) {
+      const msg = 'Departure date and time cannot be in the past. Please choose a future date and time.';
+      setError(msg);
+      setPublishError(msg);
       return;
     }
 
+    const parsedSeats = Number(totalSeats);
+    if (!Number.isInteger(parsedSeats) || parsedSeats < 1 || parsedSeats > 8) {
+      const msg = 'Available seats must be a whole number between 1 and 8.';
+      setError(msg);
+      setPublishError(msg);
+      return;
+    }
+
+    const fallbackPoints = [
+      [clampLat(origin.lat), normalizeLng(origin.lng)],
+      ...sanitizedWaypoints.map((w) => [w.latitude, w.longitude]),
+      [clampLat(destination.lat), normalizeLng(destination.lng)],
+    ];
+    const serializedPolyline = JSON.stringify(
+      Array.isArray(routePolyline) && routePolyline.length >= 2 ? routePolyline : fallbackPoints
+    );
+
     setPublishing(true);
     try {
-      const departureIso = new Date(departureLocal).toISOString();
+      const departureIso = new Date(parsedDepartureMs).toISOString();
       await ridesApi.createRide({
-        originName: origin.name,
-        originLat: origin.lat,
-        originLng: origin.lng,
-        destinationCampus: destination.name,
-        destinationLat: destination.lat,
-        destinationLng: destination.lng,
+        originName: origin.name.trim(),
+        originLat: clampLat(origin.lat),
+        originLng: normalizeLng(origin.lng),
+        destinationCampus: destination.name.trim(),
+        destinationLat: clampLat(destination.lat),
+        destinationLng: normalizeLng(destination.lng),
         departureTime: departureIso,
-        totalSeats: Number(totalSeats),
+        totalSeats: parsedSeats,
         vehicleType,
-        travelGuidelines,
-        estimatedDurationMinutes: Math.max(1, estimatedDurationMinutes || 15),
-        routePolyline: JSON.stringify(routePolyline),
-        waypoints,
+        travelGuidelines: travelGuidelines.trim(),
+        estimatedDurationMinutes: Math.min(600, Math.max(1, Math.round(Number(estimatedDurationMinutes) || 15))),
+        routePolyline: serializedPolyline,
+        waypoints: sanitizedWaypoints,
       });
-      setFeedback('Carpool ride published! Commuters can now discover your route and reserve seats.');
+      const successMsg = 'Carpool ride published! Commuters can now discover your route and reserve seats.';
+      setFeedback(successMsg);
+      setPublishFeedback(successMsg);
       setOrigin(null);
       setWaypoints([]);
       setRoutePolyline([]);
       setDepartureLocal(defaultDepartureLocal());
       setClickTarget('origin');
-      await loadMyRides();
+      setPage(0);
+      await loadMyRides(0);
       if (onDataChanged) onDataChanged();
     } catch (err) {
-      setError(err.message || 'Could not publish ride.');
+      const msg = formatApiError(err, 'Could not publish ride.');
+      setError(msg);
+      setPublishError(msg);
     } finally {
       setPublishing(false);
     }
   };
 
   const handleBookingDecision = async (bookingId, accept) => {
+    if (!accept && !window.confirm('Decline this passenger seat request and release the seat(s)?')) {
+      return;
+    }
     setBusyAction(bookingId);
     setError('');
     setFeedback('');
@@ -236,6 +321,12 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
   };
 
   const handleStatusTransition = async (rideId, nextStatus) => {
+    if (
+      nextStatus === 'CANCELLED' &&
+      !window.confirm('Cancel this scheduled ride? Any active passenger reservations will be cancelled.')
+    ) {
+      return;
+    }
     setBusyAction(rideId);
     setError('');
     setFeedback('');
@@ -392,6 +483,12 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
           heightClass="h-72 sm:h-80"
         />
 
+        {routeNotice && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+            {routeNotice}
+          </div>
+        )}
+
         {/* Quick Corridor Presets */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
@@ -506,16 +603,31 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
         </div>
 
         {/* Ride Metadata Form */}
-        <form onSubmit={handlePublishRide} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <form onSubmit={handlePublishRide} noValidate className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700">Departure Date & Time</label>
             <input
               type="datetime-local"
               required
+              min={minDepartureLocal}
               value={departureLocal}
-              onChange={(e) => setDepartureLocal(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-cit-maroon focus:outline-none"
+              onFocus={() => setMinDepartureLocal(currentMinDepartureLocal())}
+              onChange={(e) => {
+                setMinDepartureLocal(currentMinDepartureLocal());
+                setDepartureLocal(e.target.value);
+                setPublishError('');
+              }}
+              className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${
+                isPastDeparture
+                  ? 'border-red-400 bg-red-50/40 focus:border-red-600'
+                  : 'border-slate-300 focus:border-cit-maroon'
+              }`}
             />
+            {isPastDeparture && (
+              <p className="mt-1 text-xs font-medium text-red-700">
+                Past date/time selected. Please choose a future departure time.
+              </p>
+            )}
           </div>
 
           <div>
@@ -558,7 +670,50 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
             />
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  origin ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {origin ? '✓ Origin set' : '1. Set Origin on map/dropdown'}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  waypoints.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {waypoints.length > 0 ? `✓ ${waypoints.length} pickup waypoint(s)` : '2. Add 1+ pickup waypoint'}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  departureLocal && !isPastDeparture
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-red-100 text-red-700'
+                }`}
+              >
+                {departureLocal && !isPastDeparture ? '✓ Future departure time' : '3. Choose future departure time'}
+              </span>
+            </div>
+
+            {publishError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+                <span>{publishError}</span>
+              </div>
+            )}
+
+            {publishFeedback && (
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                <span>{publishFeedback}</span>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={publishing}
@@ -756,6 +911,13 @@ export default function DriverRidesSection({ canPublish, onDataChanged }) {
             </div>
           );
         })}
+
+        <PaginationBar
+          page={page}
+          totalPages={pageMeta.totalPages}
+          totalElements={pageMeta.totalElements}
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

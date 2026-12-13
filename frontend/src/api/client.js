@@ -19,9 +19,19 @@ async function request(path, options = {}) {
   });
 
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
+  }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/me') {
+      window.dispatchEvent(new CustomEvent('byahero:unauthorized'));
+    }
     throw new ApiError(
       data?.message || 'An unexpected error occurred.',
       response.status,
@@ -92,7 +102,7 @@ export const ridesApi = {
     const queryStr = qs.toString();
     return request(`/rides${queryStr ? `?${queryStr}` : ''}`);
   },
-  getMyRides: () => request('/rides/my'),
+  getMyRides: (page = 0, size = 10) => request(`/rides/my?page=${page}&size=${size}`),
   updateRideStatus: (rideId, status) =>
     request(`/rides/${rideId}/status`, {
       method: 'PATCH',
@@ -106,14 +116,22 @@ export const ridesApi = {
   getRideSmsLogs: (rideId) => request(`/rides/${rideId}/sms-logs`),
 };
 
+export const routingApi = {
+  previewRoute: (points) =>
+    request('/routing/preview', {
+      method: 'POST',
+      body: JSON.stringify({ points }),
+    }),
+};
+
 export const bookingsApi = {
   requestBooking: (payload) =>
     request('/bookings', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getMyBookings: () => request('/bookings/my'),
-  getMySmsInbox: () => request('/bookings/sms'),
+  getMyBookings: (page = 0, size = 10) => request(`/bookings/my?page=${page}&size=${size}`),
+  getMySmsInbox: (page = 0, size = 10) => request(`/bookings/sms?page=${page}&size=${size}`),
   respondToBooking: (bookingId, accept) =>
     request(`/bookings/${bookingId}/respond`, {
       method: 'PATCH',
@@ -134,6 +152,8 @@ export const dashboardApi = {
       body: JSON.stringify(payload),
     }),
   getAdminDashboard: () => request('/admin/dashboard'),
+  getAdminDrivers: (page = 0, size = 10) => request(`/admin/drivers?page=${page}&size=${size}`),
+  getAdminUsers: (page = 0, size = 10) => request(`/admin/users?page=${page}&size=${size}`),
   reviewDriverVerification: (driverProfileId, payload) =>
     request(`/admin/drivers/${driverProfileId}/verification`, {
       method: 'PATCH',

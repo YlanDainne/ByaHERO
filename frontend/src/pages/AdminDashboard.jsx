@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
+import PaginationBar from '../components/PaginationBar';
 import ProfileManagementSection from '../components/ProfileManagementSection';
 import { dashboardApi } from '../api/client';
 
@@ -23,6 +24,10 @@ const NAV_ITEMS = [
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const [data, setData] = useState(null);
+  const [driverPage, setDriverPage] = useState(0);
+  const [driverPageData, setDriverPageData] = useState(null);
+  const [userPage, setUserPage] = useState(0);
+  const [userPageData, setUserPageData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState(null);
@@ -30,14 +35,20 @@ export default function AdminDashboard() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const result = await dashboardApi.getAdminDashboard();
-      setData(result);
+      const [summary, driversRes, usersRes] = await Promise.all([
+        dashboardApi.getAdminDashboard(),
+        dashboardApi.getAdminDrivers(driverPage, 10),
+        dashboardApi.getAdminUsers(userPage, 10),
+      ]);
+      setData(summary);
+      setDriverPageData(driversRes);
+      setUserPageData(usersRes);
     } catch (err) {
       setError(err.message || 'Failed to load admin dashboard.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [driverPage, userPage]);
 
   useEffect(() => {
     loadDashboard();
@@ -126,57 +137,75 @@ export default function AdminDashboard() {
       )}
 
       {!loading && data && activeTab === 'verifications' && (
-        <DriverAuditSection
-          drivers={data.driverProfiles}
-          actionId={actionId}
-          onReview={handleReview}
-          title="All Driver Verification Submissions"
-        />
+        <div className="space-y-4">
+          <DriverAuditSection
+            drivers={driverPageData?.content || data.driverProfiles}
+            actionId={actionId}
+            onReview={handleReview}
+            title="All Driver Verification Submissions"
+          />
+          <PaginationBar
+            page={driverPage}
+            totalPages={driverPageData?.totalPages || 0}
+            totalElements={driverPageData?.totalElements || 0}
+            onPageChange={setDriverPage}
+          />
+        </div>
       )}
 
       {!loading && data && activeTab === 'users' && (
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-base font-bold text-slate-900">Registered Accounts ({data.users.length})</h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-bold uppercase text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Name</th>
-                  <th className="px-5 py-3">Email</th>
-                  <th className="px-5 py-3">Phone</th>
-                  <th className="px-5 py-3">Role</th>
-                  <th className="px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-3 font-semibold text-slate-900">{u.fullName}</td>
-                    <td className="px-5 py-3 text-slate-700">{u.institutionalEmail}</td>
-                    <td className="px-5 py-3 text-slate-600">{u.phoneNumber}</td>
-                    <td className="px-5 py-3">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-800">
-                        {u.role}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          u.verified
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {u.verified ? 'Verified' : 'Pending Audit'}
-                      </span>
-                    </td>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Registered Accounts ({userPageData?.totalElements ?? data.users.length})
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200 text-sm">
+                <thead className="bg-slate-50 text-left text-xs font-bold uppercase text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">Name</th>
+                    <th className="px-5 py-3">Email</th>
+                    <th className="px-5 py-3">Phone</th>
+                    <th className="px-5 py-3">Role</th>
+                    <th className="px-5 py-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(userPageData?.content || data.users).map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50">
+                      <td className="px-5 py-3 font-semibold text-slate-900">{u.fullName}</td>
+                      <td className="px-5 py-3 text-slate-700">{u.institutionalEmail}</td>
+                      <td className="px-5 py-3 text-slate-600">{u.phoneNumber}</td>
+                      <td className="px-5 py-3">
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-800">
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            u.verified
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {u.verified ? 'Verified' : 'Pending Audit'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
+          <PaginationBar
+            page={userPage}
+            totalPages={userPageData?.totalPages || 0}
+            totalElements={userPageData?.totalElements || 0}
+            onPageChange={setUserPage}
+          />
         </div>
       )}
 

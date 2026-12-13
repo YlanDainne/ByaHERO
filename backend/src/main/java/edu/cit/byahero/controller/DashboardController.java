@@ -3,6 +3,8 @@ package edu.cit.byahero.controller;
 import edu.cit.byahero.dto.DriverProfileDto;
 import edu.cit.byahero.dto.DriverProfileUpdateRequest;
 import edu.cit.byahero.dto.DriverVerificationRequest;
+import edu.cit.byahero.dto.PagedResponse;
+import edu.cit.byahero.dto.UserResponse;
 import edu.cit.byahero.security.UserPrincipal;
 import edu.cit.byahero.service.DashboardService;
 import jakarta.validation.Valid;
@@ -48,6 +50,22 @@ public class DashboardController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> adminDashboard(@AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(dashboardService.getAdminDashboard(principal.getId()));
+    }
+
+    @GetMapping("/admin/drivers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PagedResponse<DriverProfileDto>> adminDrivers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(dashboardService.getAdminDrivers(page, size));
+    }
+
+    @GetMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PagedResponse<UserResponse>> adminUsers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(dashboardService.getAdminUsers(page, size));
     }
 
     @PatchMapping("/admin/drivers/{driverProfileId}/verification")

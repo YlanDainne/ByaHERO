@@ -4,11 +4,16 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.cit.byahero.dto.BookingDto;
 import edu.cit.byahero.dto.CreateRideRequest;
+import edu.cit.byahero.dto.PagedResponse;
 import edu.cit.byahero.dto.RideDto;
 import edu.cit.byahero.dto.SmsNotificationDto;
 import edu.cit.byahero.entity.*;
+import edu.cit.byahero.exception.ConflictException;
+import edu.cit.byahero.exception.ResourceNotFoundException;
 import edu.cit.byahero.exception.ValidationException;
 import edu.cit.byahero.repository.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,10 +72,10 @@ public class RideService {
                             + driverProfile.getVerificationStatus());
         }
 
-        if (request.getDepartureTime().isBefore(Instant.now().minus(5, ChronoUnit.MINUTES))) {
+        if (!request.getDepartureTime().isAfter(Instant.now())) {
             throw new ValidationException(
-                    "Departure time must be in the future.",
-                    Map.of("departureTime", "Please select an upcoming departure date and time."));
+                    "Departure date and time cannot be in the past.",
+                    Map.of("departureTime", "Please select a future departure date and time."));
         }
 
         Ride ride = new Ride();
@@ -110,7 +115,7 @@ public class RideService {
         ride.setWaypoints(waypoints);
 
         String polyline = request.getRoutePolyline();
-        if (polyline == null || polyline.isBlank()) {
+        if (polyline == null || polyline.isBlank() || "[]".equals(polyline.trim())) {
             polyline = buildFallbackPolyline(ride, waypoints);
         }
         ride.setRoutePolyline(polyline);
@@ -121,16 +126,18 @@ public class RideService {
     }
 
     @Transactional(readOnly = true)
-    public List<RideDto> searchActiveRides(
+    public PagedResponse<RideDto> searchActiveRides(
             String destinationCampus,
             String vehicleType,
             Integer minSeats,
             Instant departureAfter,
             Instant departureBefore,
-            String query) {
+            String query,
+            int page,
+            int size) {
         List<Ride> rides = rideRepository.findByStatusInOrderByDepartureTimeAsc(ACTIVE_UPCOMING_STATUSES);
 
-        return rides.stream()
+        List<RideDto> filtered = rides.stream()
                 .filter(r -> destinationCampus == null || destinationCampus.isBlank()
                         || r.getDestinationCampus().toLowerCase().contains(destinationCampus.trim().toLowerCase()))
                 .filter(r -> vehicleType == null || vehicleType.isBlank() || vehicleType.equalsIgnoreCase("ALL")
@@ -142,32 +149,39 @@ public class RideService {
                 .map(r -> {
                     DriverProfile dp = driverProfileRepository.findByUserId(r.getDriver().getId()).orElse(null);
                     long completedTrips = rideRepository.countByDriverIdAndStatus(r.getDriver().getId(), RideStatus.COMPLETED);
-                    return RideDto.fromEntity(r, dp, completedTrips, null);
+                    // Omit driverPhone during public discovery until passenger books
+                    return RideDto.fromEntity(r, dp, completedTrips, null, false);
                 })
                 .toList();
+
+        return PagedResponse.ofList(filtered, page, size);
     }
 
     @Transactional(readOnly = true)
-    public List<RideDto> getDriverRides(UUID driverId) {
+    public PagedResponse<RideDto> getDriverRides(UUID driverId, int page, int size) {
         DriverProfile dp = driverProfileRepository.findByUserId(driverId).orElse(null);
         long completedTrips = rideRepository.countByDriverIdAndStatus(driverId, RideStatus.COMPLETED);
         String vehicleSummary = formatVehicleSummary(dp);
 
-        return rideRepository.findByDriverIdOrderByDepartureTimeDesc(driverId).stream()
-                .map(ride -> {
-                    List<BookingDto> bookingDtos = bookingRepository.findByRideIdOrderByCreatedAtDesc(ride.getId())
-                            .stream()
-                            .map(b -> BookingDto.fromEntity(b, false, vehicleSummary))
-                            .toList();
-                    return RideDto.fromEntity(ride, dp, completedTrips, bookingDtos);
-                })
-                .toList();
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        Page<Ride> ridePage = rideRepository.findByDriverIdOrderByDepartureTimeDesc(
+                driverId, PageRequest.of(safePage, safeSize));
+
+        Page<RideDto> dtoPage = ridePage.map(ride -> {
+            List<BookingDto> bookingDtos = bookingRepository.findByRideIdOrderByCreatedAtDesc(ride.getId())
+                    .stream()
+                    .map(b -> BookingDto.fromEntity(b, false, vehicleSummary))
+                    .toList();
+            return RideDto.fromEntity(ride, dp, completedTrips, bookingDtos);
+        });
+        return PagedResponse.fromPage(dtoPage);
     }
 
     @Transactional
     public RideDto transitionRideStatus(UUID driverId, UUID rideId, RideStatus targetStatus) {
         Ride ride = rideRepository.findByIdForUpdate(rideId)
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
 
         if (!ride.getDriver().getId().equals(driverId)) {
             throw new AccessDeniedException("You do not have permission to update this ride.");
@@ -205,22 +219,20 @@ public class RideService {
     @Transactional
     public BookingDto verifyBoardingCode(UUID driverId, UUID rideId, UUID bookingId, String submittedCode) {
         Ride ride = rideRepository.findById(rideId)
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
 
         if (!ride.getDriver().getId().equals(driverId)) {
             throw new AccessDeniedException("You do not have permission to validate boarding for this ride.");
         }
 
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException("Booking not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
 
         if (!booking.getRide().getId().equals(rideId)) {
             throw new IllegalArgumentException("Booking does not belong to this ride.");
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
-            throw new ValidationException(
-                    "Only confirmed bookings can be verified for boarding.",
-                    Map.of("boardingCode", "Booking is not confirmed."));
+            throw new ConflictException("Only confirmed bookings can be verified for boarding.");
         }
         if (booking.getBoardingCode() == null || !booking.getBoardingCode().equalsIgnoreCase(submittedCode.trim())) {
             throw new ValidationException(
@@ -237,7 +249,7 @@ public class RideService {
     @Transactional(readOnly = true)
     public List<SmsNotificationDto> getRideSmsLogs(UUID driverId, UUID rideId) {
         Ride ride = rideRepository.findById(rideId)
-                .orElseThrow(() -> new IllegalArgumentException("Ride not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Ride not found."));
         if (!ride.getDriver().getId().equals(driverId)) {
             throw new AccessDeniedException("You do not have permission to view SMS logs for this ride.");
         }
@@ -248,7 +260,7 @@ public class RideService {
 
     private void validateStateTransition(RideStatus current, RideStatus next) {
         if (current == RideStatus.COMPLETED || current == RideStatus.CANCELLED) {
-            throw new IllegalArgumentException("Completed or cancelled rides cannot transition further.");
+            throw new ConflictException("Completed or cancelled rides cannot transition further.");
         }
         if (next == RideStatus.CANCELLED) {
             return;
@@ -261,7 +273,7 @@ public class RideService {
         );
         RideStatus allowed = expectedNext.get(current);
         if (allowed != next) {
-            throw new IllegalArgumentException(
+            throw new ConflictException(
                     "Invalid trip state transition from " + current + " to " + next + ". Expected next: " + allowed);
         }
     }

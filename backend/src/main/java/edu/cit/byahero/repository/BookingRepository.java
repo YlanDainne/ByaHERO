@@ -3,6 +3,8 @@ package edu.cit.byahero.repository;
 import edu.cit.byahero.entity.Booking;
 import edu.cit.byahero.entity.BookingStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -21,6 +23,9 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     @EntityGraph(attributePaths = {"ride", "ride.driver", "waypoint", "passenger"})
     List<Booking> findByPassengerIdOrderByCreatedAtDesc(UUID passengerId);
+
+    @EntityGraph(attributePaths = {"ride", "ride.driver", "waypoint", "passenger"})
+    Page<Booking> findByPassengerIdOrderByCreatedAtDesc(UUID passengerId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"passenger", "waypoint"})
     List<Booking> findByRideIdOrderByCreatedAtDesc(UUID rideId);
